@@ -27,12 +27,13 @@ export class AuthService {
   async login(
     credentials: LoginDto,
     previousSessionId: string | undefined,
+    userAgent: string | undefined,
   ): Promise<CompletedLogin> {
     await this.attempts.reserve(credentials.username);
     const identity = await this.identify(credentials);
     await this.attempts.clear(credentials.username);
     if (previousSessionId) await this.sessions.close(previousSessionId);
-    const sessionId = await this.sessions.open(identity);
+    const sessionId = await this.sessions.open(identity, userAgent);
     return { sessionId, user: identity.user };
   }
 

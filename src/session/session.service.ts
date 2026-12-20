@@ -1,5 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
   IdentityUnavailableException,
@@ -10,8 +10,15 @@ import {
   IdentityService,
   type Identity,
 } from '../identity/identity.service.js';
+import { digest } from '../redis/redis-key.js';
+import { describeOrigin } from './session-origin.js';
 import { SessionRepository } from './session.repository.js';
-import { needsRenewal, type Session } from './session.types.js';
+import {
+  type ActiveSession,
+  needsRenewal,
+  type Session,
+  type SessionSummary,
+} from './session.types.js';
 
 const RENEWAL_WAIT_MILLIS = 8_000;
 const RENEWAL_POLL_MILLIS = 50;
@@ -26,25 +33,61 @@ export class SessionService {
     private readonly config: ConfigService<Configuration, true>,
   ) {}
 
-  async open(identity: Identity): Promise<string> {
+  async open(identity: Identity, userAgent = ''): Promise<string> {
     const { lifetimeMillis } = this.config.get('session', { infer: true });
     const id = await this.sessions.create({
       ...identity,
       expiresAt: Date.now() + lifetimeMillis,
+      origin: describeOrigin(userAgent),
     });
     this.logger.log(`Session opened [userId=${identity.user.id}]`);
     return id;
   }
 
-  async authenticate(id: string): Promise<Session | null> {
+  async authenticate(secret: string): Promise<ActiveSession | null> {
+    const id = digest(secret);
     const stored = await this.sessions.find(id);
     if (!stored) return null;
     const session = needsRenewal(stored) ? await this.renew(id) : stored;
-    if (session) await this.sessions.extend(id, session);
-    return session;
+    if (!session) return null;
+    await this.sessions.registerUse(id, session);
+    return { ...session, id };
   }
 
-  async close(id: string): Promise<void> {
+  async list(current: ActiveSession): Promise<SessionSummary[]> {
+    const uses = await this.sessions.findByUser(current.user.id);
+    return uses
+      .map(({ id, session: { origin }, lastUsedAt }) => ({
+        id,
+        current: id === current.id,
+        browser: origin?.browser ?? null,
+        system: origin?.system ?? null,
+        address: origin?.address ?? null,
+        openedAt: origin ? new Date(origin.openedAt).toISOString() : null,
+        lastUsedAt: new Date(lastUsedAt).toISOString(),
+      }))
+      .sort((one, other) => Number(other.current) - Number(one.current));
+  }
+
+  async closeOwn(current: ActiveSession, id: string): Promise<void> {
+    const owned = await this.sessions.findByUser(current.user.id);
+    if (!owned.some((use) => use.id === id)) {
+      throw new NotFoundException('The session was not found.');
+    }
+    await this.end(id);
+  }
+
+  async closeOthers(current: ActiveSession): Promise<void> {
+    const uses = await this.sessions.findByUser(current.user.id);
+    const others = uses.filter(({ id }) => id !== current.id);
+    await Promise.all(others.map(({ id }) => this.end(id)));
+  }
+
+  async close(secret: string): Promise<void> {
+    await this.end(digest(secret));
+  }
+
+  private async end(id: string): Promise<void> {
     const session = await this.sessions.take(id);
     if (!session) return;
     await this.revoke(session);

@@ -11,9 +11,10 @@ interface Options {
 
 export class Browser {
   readonly cookies = new Map<string, string>();
-  readonly username = `user-${randomUUID()}`;
-
-  constructor(private readonly application: INestApplication) {}
+  constructor(
+    private readonly application: INestApplication,
+    readonly username = `user-${randomUUID()}`,
+  ) {}
 
   get(path: string): Promise<Response> {
     return this.send('get', path);
@@ -30,6 +31,10 @@ export class Browser {
   ): Promise<Response> {
     const headers = { 'X-CSRF-Token': await this.csrfToken() };
     return this.send(method, path, { body, headers });
+  }
+
+  remove(path: string, headers: Record<string, string>): Promise<Response> {
+    return this.send('delete', path, { headers });
   }
 
   login(

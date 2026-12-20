@@ -28,6 +28,7 @@ export class AuthController {
     const { sessionId, user } = await this.auth.login(
       credentials,
       this.cookies.sessionId(request),
+      request.get('User-Agent'),
     );
     this.cookies.writeSession(response, sessionId);
     return { user };

@@ -33,8 +33,8 @@ export class Stack {
     return new Stack(application, gateway, redis, container);
   }
 
-  browser(): Browser {
-    return new Browser(this.application);
+  browser(username?: string): Browser {
+    return new Browser(this.application, username);
   }
 
   async stop(): Promise<void> {
