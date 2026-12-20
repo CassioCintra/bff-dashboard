@@ -36,6 +36,7 @@ export class GatewayService {
   async request<T = void>(request: GatewayRequest, token?: string): Promise<T> {
     const url = this.address(request);
     const description = `method=${request.method}, path=${url.pathname}`;
+    this.logger.log(`Calling service [${description}]`);
     const { status, text } = await this.send(url, request, token, description);
     if (status >= 200 && status < 300) {
       this.logger.log(`Service answered [${description}, status=${status}]`);
