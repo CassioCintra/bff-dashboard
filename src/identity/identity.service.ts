@@ -2,16 +2,13 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as oidc from 'openid-client';
 import { z } from 'zod';
-import {
-  CORRELATOR_HEADER,
-  FORWARDED_CLIENT_HEADER,
-  requestContext,
-} from '../common/context/request-context.js';
+import { contextHeaders } from '../common/context/request-context.js';
 import {
   IdentityUnavailableException,
   InvalidCredentialsException,
   RenewalRejectedException,
-  TooManyLoginAttemptsException,
+  TooManyRequestsException,
+  WorkspaceDeniedException,
 } from '../common/exceptions/identity.exceptions.js';
 import type { Configuration } from '../config/configuration.js';
 import type { Tokens, User } from '../session/session.types.js';
@@ -21,8 +18,15 @@ export interface Identity {
   tokens: Tokens;
 }
 
+export interface WorkspaceToken {
+  accessToken: string;
+  expiresAt: number;
+}
+
 const TIMEOUT_SECONDS = 5;
 const PASSWORD_GRANT = 'urn:switchboard:params:oauth:grant-type:password';
+const TOKEN_EXCHANGE_GRANT = 'urn:ietf:params:oauth:grant-type:token-exchange';
+const ACCESS_TOKEN_TYPE = 'urn:ietf:params:oauth:token-type:access_token';
 
 const accessTokenClaims = z.object({
   sub: z.string().min(1),
@@ -55,7 +59,7 @@ export class IdentityService {
     this.configuration[oidc.customFetch] = (url, options) =>
       fetch(url, {
         ...options,
-        headers: { ...options.headers, ...this.contextHeaders() },
+        headers: { ...options.headers, ...contextHeaders() },
       } as RequestInit);
     if (new URL(gatewayUrl).protocol === 'http:') {
       oidc.allowInsecureRequests(this.configuration);
@@ -65,7 +69,7 @@ export class IdentityService {
   async login(username: string, password: string): Promise<Identity> {
     const response = await this.request(
       'password',
-      new InvalidCredentialsException(),
+      { invalid_grant: new InvalidCredentialsException() },
       () =>
         oidc.genericGrantRequest(this.configuration, PASSWORD_GRANT, {
           username,
@@ -81,10 +85,33 @@ export class IdentityService {
   async renew(tokens: Tokens): Promise<Tokens> {
     const response = await this.request(
       'refresh_token',
-      new RenewalRejectedException(),
+      { invalid_grant: new RenewalRejectedException() },
       () => oidc.refreshTokenGrant(this.configuration, tokens.refreshToken),
     );
     return this.tokens(response);
+  }
+
+  async enterWorkspace(
+    accessToken: string,
+    workspaceId: string,
+  ): Promise<WorkspaceToken> {
+    const response = await this.request(
+      'token-exchange',
+      {
+        access_denied: new WorkspaceDeniedException(),
+        invalid_grant: new RenewalRejectedException(),
+      },
+      () =>
+        oidc.genericGrantRequest(this.configuration, TOKEN_EXCHANGE_GRANT, {
+          subject_token: accessToken,
+          subject_token_type: ACCESS_TOKEN_TYPE,
+          audience: workspaceId,
+        }),
+    );
+    return {
+      accessToken: response.access_token,
+      expiresAt: Date.now() + (response.expiresIn() ?? 0) * 1000,
+    };
   }
 
   async revoke(tokens: Tokens): Promise<void> {
@@ -96,7 +123,7 @@ export class IdentityService {
 
   private async request(
     grantType: string,
-    rejection: Error,
+    rejections: Record<string, Error>,
     send: () => Promise<TokenResponse>,
   ): Promise<TokenResponse> {
     try {
@@ -109,12 +136,12 @@ export class IdentityService {
         error instanceof oidc.ResponseBodyError
           ? error.error
           : ((cause as { code?: string } | undefined)?.code ?? message);
-      if (code === 'invalid_grant') throw rejection;
+      if (rejections[code]) throw rejections[code];
       this.logger.error(
         `Token request failed [grantType=${grantType}, reason=${code}]`,
       );
       if (cause instanceof Response && cause.status === 429) {
-        throw new TooManyLoginAttemptsException(1);
+        throw new TooManyRequestsException(1);
       }
       throw new IdentityUnavailableException();
     }
@@ -138,14 +165,5 @@ export class IdentityService {
       JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')),
     );
     return { id: sub, name, email };
-  }
-
-  private contextHeaders(): Record<string, string> {
-    const context = requestContext.current();
-    if (!context) return {};
-    return {
-      [CORRELATOR_HEADER]: context.correlator,
-      [FORWARDED_CLIENT_HEADER]: context.clientAddress,
-    };
   }
 }

@@ -1,4 +1,4 @@
-import { Controller, Get, Header, Req, Res } from '@nestjs/common';
+import { Controller, Get, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { CsrfService } from '../csrf/csrf.service.js';
 import { CurrentSession } from './session.decorators.js';
@@ -9,7 +9,6 @@ export class SessionController {
   constructor(private readonly csrf: CsrfService) {}
 
   @Get()
-  @Header('Cache-Control', 'no-store')
   current(
     @CurrentSession() session: Session,
     @Req() request: Request,

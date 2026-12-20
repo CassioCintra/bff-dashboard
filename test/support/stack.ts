@@ -5,34 +5,32 @@ import {
 } from '@testcontainers/redis';
 import { Redis } from 'ioredis';
 import { createApp } from '../../src/app.setup.js';
-import { loadConfiguration } from '../../src/config/configuration.js';
-import { AuthorizationServer, CLIENT_SECRET } from './authorization-server.js';
+import { Gateway, CLIENT_SECRET } from './gateway.js';
 import { Browser } from './browser.js';
+import { variables } from './variables.js';
 
 export class Stack {
   private constructor(
     readonly application: INestApplication,
-    readonly authorizationServer: AuthorizationServer,
+    readonly gateway: Gateway,
     readonly redis: Redis,
     private readonly container: StartedRedisContainer,
   ) {}
 
-  static async start(variables: Record<string, string> = {}): Promise<Stack> {
+  static async start(changes: Record<string, string> = {}): Promise<Stack> {
     const container = await new RedisContainer('redis:7-alpine').start();
-    const authorizationServer = new AuthorizationServer();
-    const address = await authorizationServer.start();
-    const application = await createApp(
-      loadConfiguration({
-        GATEWAY_URL: address,
-        AUTH_CLIENT_SECRET: CLIENT_SECRET,
-        REDIS_URL: container.getConnectionUrl(),
-        SESSION_SECRET: Buffer.alloc(32, 7).toString('base64'),
-        ...variables,
-      }),
-    );
+    const gateway = new Gateway();
+    const address = await gateway.start();
+    Object.assign(process.env, variables, {
+      GATEWAY_URL: address,
+      AUTH_CLIENT_SECRET: CLIENT_SECRET,
+      REDIS_URL: container.getConnectionUrl(),
+      ...changes,
+    });
+    const application = await createApp();
     await application.listen(0);
     const redis = new Redis(container.getConnectionUrl());
-    return new Stack(application, authorizationServer, redis, container);
+    return new Stack(application, gateway, redis, container);
   }
 
   browser(): Browser {
@@ -42,7 +40,7 @@ export class Stack {
   async stop(): Promise<void> {
     this.redis.disconnect();
     await this.application.close();
-    this.authorizationServer.stop();
+    this.gateway.stop();
     await this.container.stop();
   }
 }

@@ -15,3 +15,12 @@ export const requestContext = {
     storage.run(context, action),
   current: (): RequestContext | undefined => storage.getStore(),
 };
+
+export function contextHeaders(): Record<string, string> {
+  const context = requestContext.current();
+  if (!context) return {};
+  return {
+    [CORRELATOR_HEADER]: context.correlator,
+    [FORWARDED_CLIENT_HEADER]: context.clientAddress,
+  };
+}

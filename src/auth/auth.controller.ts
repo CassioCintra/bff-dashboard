@@ -1,12 +1,4 @@
-import {
-  Body,
-  Controller,
-  Header,
-  HttpCode,
-  Post,
-  Req,
-  Res,
-} from '@nestjs/common';
+import { Body, Controller, HttpCode, Post, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { CookiesService } from '../cookies/cookies.service.js';
 import { SkipCsrf } from '../csrf/skip-csrf.decorator.js';
@@ -28,7 +20,6 @@ export class AuthController {
   @Post('login')
   @SkipCsrf()
   @HttpCode(200)
-  @Header('Cache-Control', 'no-store')
   async login(
     @Body({ schema: loginSchema }) credentials: LoginDto,
     @Req() request: Request,
@@ -44,7 +35,6 @@ export class AuthController {
 
   @Post('logout')
   @HttpCode(204)
-  @Header('Cache-Control', 'no-store')
   async logout(
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,

@@ -12,13 +12,32 @@ export const CLIENT_SECRET = 'bff-secret';
 export const PASSWORD = 'password-123';
 
 const PASSWORD_GRANT = 'urn:switchboard:params:oauth:grant-type:password';
+const TOKEN_EXCHANGE_GRANT = 'urn:ietf:params:oauth:grant-type:token-exchange';
 
-export class AuthorizationServer {
+interface Answer {
+  status: number;
+  body?: unknown;
+}
+
+export interface Call {
+  method: string;
+  path: string;
+  query: Record<string, string>;
+  token: string | undefined;
+  body: unknown;
+  headers: IncomingHttpHeaders;
+}
+
+export class Gateway {
   accessTokenSeconds = 300;
   renewalDelayMillis = 0;
   renewals = 0;
   logins = 0;
-  failure?: { status: number; body?: unknown };
+  failure?: Answer;
+  exchangeError?: string;
+  readonly exchanges: { workspace: string; subject: string }[] = [];
+  readonly calls: Call[] = [];
+  private readonly answers = new Map<string, Answer>();
   lastHeaders: IncomingHttpHeaders = {};
   readonly revoked: string[] = [];
   readonly issued: string[] = [];
@@ -45,6 +64,14 @@ export class AuthorizationServer {
     this.renewals = 0;
     this.logins = 0;
     this.failure = undefined;
+    this.exchangeError = undefined;
+    this.exchanges.length = 0;
+    this.calls.length = 0;
+    this.answers.clear();
+  }
+
+  willAnswer(route: string, status: number, body?: unknown): void {
+    this.answers.set(route, { status, body });
   }
 
   forgetRefreshTokens(): void {
@@ -61,11 +88,15 @@ export class AuthorizationServer {
   ): Promise<void> {
     const chunks: Buffer[] = [];
     for await (const chunk of request) chunks.push(chunk as Buffer);
-    const form = new URLSearchParams(Buffer.concat(chunks).toString());
+    const content = Buffer.concat(chunks).toString();
+    const form = new URLSearchParams(content);
     this.lastHeaders = request.headers;
 
     if (this.failure) {
       return this.answer(response, this.failure.status, this.failure.body);
+    }
+    if (!request.url?.startsWith('/oauth2/')) {
+      return this.answerService(request, response, content);
     }
     if (!this.isKnownClient(request)) {
       return this.answer(response, 401, { error: 'invalid_client' });
@@ -90,7 +121,45 @@ export class AuthorizationServer {
         ? this.issue(response, form.get('username')!)
         : this.reject(response);
     }
+    if (form.get('grant_type') === TOKEN_EXCHANGE_GRANT) {
+      return this.exchange(response, form);
+    }
     this.answer(response, 400, { error: 'unsupported_grant_type' });
+  }
+
+  private exchange(response: ServerResponse, form: URLSearchParams): void {
+    const workspace = form.get('audience')!;
+    this.exchanges.push({ workspace, subject: form.get('subject_token')! });
+    if (this.exchangeError) {
+      return this.answer(response, 400, { error: this.exchangeError });
+    }
+    const accessToken = `workspace-token-${workspace}-${randomUUID()}`;
+    this.issued.push(accessToken);
+    this.answer(response, 200, {
+      access_token: accessToken,
+      issued_token_type: 'urn:ietf:params:oauth:token-type:access_token',
+      token_type: 'Bearer',
+      expires_in: this.accessTokenSeconds,
+    });
+  }
+
+  private answerService(
+    request: IncomingMessage,
+    response: ServerResponse,
+    content: string,
+  ): void {
+    const url = new URL(request.url!, 'http://gateway');
+    const method = request.method!;
+    this.calls.push({
+      method,
+      path: url.pathname,
+      query: Object.fromEntries(url.searchParams),
+      token: request.headers.authorization?.replace('Bearer ', ''),
+      body: content ? (JSON.parse(content) as unknown) : undefined,
+      headers: request.headers,
+    });
+    const answer = this.answers.get(`${method} ${url.pathname}`);
+    this.answer(response, answer?.status ?? 404, answer?.body);
   }
 
   private isKnownClient(request: IncomingMessage): boolean {

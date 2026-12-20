@@ -14,7 +14,8 @@ navegador ──cookie──▶ bff-dashboard ──token──▶ api-gateway �
 
 1. O dashboard envia usuário e senha em `POST /auth/login`. O BFF os repassa ao ms-auth pelo gateway, com o próprio secret, e abre a sessão. A senha não é gravada nem aparece nos logs.
 2. Em cada chamada, a sessão é conferida. Se o token estiver a menos de 30 s de vencer, ele é renovado antes, uma única vez por sessão, mesmo com chamadas simultâneas.
-3. `POST /auth/logout` apaga a sessão e revoga o refresh token.
+3. Nas rotas de um workspace, o BFF troca o token do login por um que só vale naquele workspace, com o papel da pessoa. Ele é reaproveitado por até 1 minuto, então uma mudança de papel demora no máximo isso para valer.
+4. `POST /auth/logout` apaga a sessão e revoga o refresh token.
 
 ## Rotas
 
@@ -25,13 +26,35 @@ navegador ──cookie──▶ bff-dashboard ──token──▶ api-gateway �
 | `POST /auth/logout` | não | 204 |
 | `GET /health` | não | `{ status: "UP" }`, ou 503 sem o Redis |
 
+Em `/api/workspaces`, todas com sessão:
+
+| Rota | Uso |
+|---|---|
+| `GET` e `POST /api/workspaces` | listar, com o último usado primeiro, e criar |
+| `POST /{id}/access` | registrar a entrada no workspace |
+| `GET /{id}/members`, `PATCH /{id}/members/{userId}/role`, `DELETE /{id}/members/{userId}` | membros |
+| `GET` e `POST /{id}/invites`, `POST /{id}/invites/{inviteId}/resend`, `DELETE /{id}/invites/{inviteId}` | convites |
+| `GET` e `POST /{id}/applications`, `POST /{id}/applications/{applicationId}/secret`, `DELETE /{id}/applications/{applicationId}` | aplicações; o secret só aparece ao criar ou renovar |
+| `GET /{id}/flags?service=&env=&q=`, `POST /{id}/flags`, `PATCH` e `DELETE /{id}/flags/{flagName}` | flags; o `PATCH` altera `tags`, `owner` e `expiresAt` |
+| `PUT /{id}/flags/{flagName}/environments/{environment}` com `{ enabled }` | ligar ou desligar em um ambiente |
+| `GET /{id}/audit-events?source=&action=&actorId=&resourceId=&from=&to=&page=&size=`, `GET /{id}/audit-events/{eventId}` | auditoria, do mais recente ao mais antigo |
+
+Para quem recebeu um convite:
+
+| Rota | Sessão | Uso |
+|---|---|---|
+| `GET /api/invites/{token}` | não | ver o convite |
+| `POST /api/invites/{token}/accept` | sim | aceitar |
+
+As recusas dos serviços (403, 404, 409, 410) chegam ao dashboard com o mesmo status e motivo.
+
 | Erro | Motivo |
 |---|---|
-| 400 | corpo do login incompleto ou que não é JSON |
+| 400 | endereço, filtro ou corpo inválido |
 | 401 | usuário ou senha incorretos, ou sessão ausente ou encerrada |
-| 403 | chamada de outro site, ou sem o token CSRF |
-| 429 | muitas tentativas de login; `Retry-After` diz quantos segundos esperar |
-| 503 | ms-auth fora do ar; as sessões abertas continuam |
+| 403 | chamada de outro site, sem o token CSRF ou sem permissão no workspace |
+| 429 | muitas chamadas ou tentativas de login; `Retry-After` diz quantos segundos esperar |
+| 503 | ms-auth ou outro serviço fora do ar; as sessões abertas continuam |
 
 Toda chamada que altera algo, menos o login, precisa do cabeçalho `X-CSRF-Token` com o valor recebido em `/api/session`.
 
@@ -52,6 +75,8 @@ src/
 ├── auth/       # login, logout e limite de senhas erradas
 ├── session/    # sessão no Redis, renovação dos tokens e guard
 ├── identity/   # chamadas ao ms-auth, pelo gateway
+├── gateway/    # chamadas aos outros serviços e token do workspace
+├── workspaces/ members/ invites/ applications/ flags/ audit/
 ├── csrf/       # token CSRF e guard
 ├── cookies/    # nomes e opções dos cookies
 ├── redis/      # conexão
@@ -62,17 +87,19 @@ src/
 
 ## Configuração
 
-| Variável | Padrão | Uso |
+Todas as variáveis são obrigatórias, e o código não tem valores padrão. O BFF as lê do arquivo `.env`, que não vai para o git; as definidas no ambiente têm prioridade, e é assim que o Kubernetes as fornece. Se faltar alguma, ele não inicia e diz qual.
+
+| Variável | No `.env.example` | Uso |
 |---|---|---|
-| `AUTH_CLIENT_SECRET` | obrigatória | secret do client no ms-auth |
-| `SESSION_SECRET` | obrigatória | pelo menos 32 bytes em base64: `openssl rand -base64 32` |
 | `PORT` | `3000` | porta do serviço |
 | `PUBLIC_URL` | `http://localhost:3000` | endereço do dashboard no navegador |
-| `GATEWAY_URL` | `http://localhost:8090` | endereço do gateway |
+| `GATEWAY_URL` | `http://localhost:8090` | endereço do gateway, por onde passam as chamadas a todos os serviços |
+| `REDIS_URL` | `redis://localhost:6379` | endereço do Redis |
+| `TRUSTED_PROXIES` | vazio | endereços ou faixas, separados por vírgula: `10.42.0.0/16` |
 | `AUTH_ISSUER_URI` | `http://ms-auth:9000` | emissor dos tokens |
 | `AUTH_CLIENT_ID` | `bff-dashboard` | client no ms-auth |
-| `REDIS_URL` | `redis://localhost:6379` | |
-| `TRUSTED_PROXIES` | vazio | endereços ou faixas, separados por vírgula: `10.42.0.0/16` |
+| `AUTH_CLIENT_SECRET` | preencher | secret do client no ms-auth |
+| `SESSION_SECRET` | preencher | pelo menos 32 bytes em base64: `openssl rand -base64 32` |
 | `SESSION_IDLE_SECONDS` | `1800` | tempo máximo sem uso |
 | `SESSION_LIFETIME_SECONDS` | `43200` | duração máxima da sessão |
 | `LOGIN_MAXIMUM_FAILURES` | `5` | senhas erradas antes da espera |
@@ -83,6 +110,7 @@ Trocar o `SESSION_SECRET` encerra todas as sessões.
 ## Desenvolvimento
 
 ```bash
+cp .env.example .env   # preencha os dois secrets
 npm ci
 npm run start:dev
 npm run verify

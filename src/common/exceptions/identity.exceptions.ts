@@ -1,4 +1,5 @@
 import {
+  ForbiddenException,
   HttpException,
   HttpStatus,
   ServiceUnavailableException,
@@ -11,12 +12,24 @@ export class InvalidCredentialsException extends UnauthorizedException {
   }
 }
 
-export class TooManyLoginAttemptsException extends HttpException {
-  constructor(readonly retryAfterSeconds: number) {
-    super(
-      'Too many login attempts. Try again later.',
-      HttpStatus.TOO_MANY_REQUESTS,
-    );
+export class TooManyRequestsException extends HttpException {
+  constructor(
+    readonly retryAfterSeconds: number,
+    message = 'Too many requests. Try again later.',
+  ) {
+    super(message, HttpStatus.TOO_MANY_REQUESTS);
+  }
+}
+
+export class TooManyLoginAttemptsException extends TooManyRequestsException {
+  constructor(retryAfterSeconds: number) {
+    super(retryAfterSeconds, 'Too many login attempts. Try again later.');
+  }
+}
+
+export class WorkspaceDeniedException extends ForbiddenException {
+  constructor() {
+    super('You are not a member of this workspace.');
   }
 }
 
