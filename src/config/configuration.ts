@@ -10,24 +10,24 @@ const splitList = (value: string) =>
 
 const schema = z
   .object({
-    PORT: z.coerce.number().int().min(0).default(3000),
-    PUBLIC_URL: z.url().default('http://localhost:3000'),
-    GATEWAY_URL: z.url().default('http://localhost:8090'),
-    AUTH_ISSUER_URI: z.url().default('http://ms-auth:9000'),
-    AUTH_CLIENT_ID: z.string().min(1).default('bff-dashboard'),
+    PORT: z.coerce.number().int().positive(),
+    PUBLIC_URL: z.url(),
+    GATEWAY_URL: z.url(),
+    AUTH_ISSUER_URI: z.url(),
+    AUTH_CLIENT_ID: z.string().min(1),
     AUTH_CLIENT_SECRET: z.string().min(1),
-    REDIS_URL: z.url().default('redis://localhost:6379'),
+    REDIS_URL: z.url(),
     SESSION_SECRET: z
       .base64()
       .refine(
         (value) => Buffer.from(value, 'base64').length >= MINIMUM_SECRET_BYTES,
         `must hold at least ${MINIMUM_SECRET_BYTES} bytes in base64`,
       ),
-    SESSION_IDLE_SECONDS: z.coerce.number().int().positive().default(1800),
-    SESSION_LIFETIME_SECONDS: z.coerce.number().int().positive().default(43200),
-    LOGIN_MAXIMUM_FAILURES: z.coerce.number().int().positive().default(5),
-    LOGIN_BLOCK_SECONDS: z.coerce.number().int().positive().default(60),
-    TRUSTED_PROXIES: z.string().default('').transform(splitList),
+    SESSION_IDLE_SECONDS: z.coerce.number().int().positive(),
+    SESSION_LIFETIME_SECONDS: z.coerce.number().int().positive(),
+    LOGIN_MAXIMUM_FAILURES: z.coerce.number().int().positive(),
+    LOGIN_BLOCK_SECONDS: z.coerce.number().int().positive(),
+    TRUSTED_PROXIES: z.string().transform(splitList),
   })
   .transform((values) => ({
     port: values.PORT,
@@ -54,10 +54,8 @@ const schema = z
 
 export type Configuration = z.infer<typeof schema>;
 
-export function loadConfiguration(
-  variables: Record<string, string | undefined>,
-): Configuration {
-  const result = schema.safeParse(variables);
+export function configuration(): Configuration {
+  const result = schema.safeParse(process.env);
   if (!result.success) {
     const problems = result.error.issues
       .map((issue) => `${issue.path.join('.')}: ${issue.message}`)

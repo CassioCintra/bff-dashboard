@@ -9,16 +9,16 @@ describe('Session', () => {
   });
 
   beforeEach(() => {
-    stack.authorizationServer.reset();
+    stack.gateway.reset();
   });
 
   afterAll(() => stack.stop());
 
   async function loginWithExpiredToken() {
     const browser = stack.browser();
-    stack.authorizationServer.accessTokenSeconds = 1;
+    stack.gateway.accessTokenSeconds = 1;
     await browser.login();
-    stack.authorizationServer.accessTokenSeconds = 300;
+    stack.gateway.accessTokenSeconds = 300;
     return browser;
   }
 
@@ -34,35 +34,35 @@ describe('Session', () => {
 
   it('should renew once when several requests arrive together', async () => {
     const browser = await loginWithExpiredToken();
-    stack.authorizationServer.renewalDelayMillis = 300;
+    stack.gateway.renewalDelayMillis = 300;
     const responses = await Promise.all(
       Array.from({ length: 10 }, () => browser.get('/api/session')),
     );
     expect(responses.map(({ status }) => status)).toEqual(Array(10).fill(200));
-    expect(stack.authorizationServer.renewals).toBe(1);
+    expect(stack.gateway.renewals).toBe(1);
   });
 
   it('should use the new refresh token when it renews again', async () => {
     const browser = stack.browser();
-    stack.authorizationServer.accessTokenSeconds = 1;
+    stack.gateway.accessTokenSeconds = 1;
     await browser.login();
     expect((await browser.get('/api/session')).status).toBe(200);
     expect((await browser.get('/api/session')).status).toBe(200);
-    expect(stack.authorizationServer.renewals).toBe(2);
+    expect(stack.gateway.renewals).toBe(2);
   });
 
   it('should end the session when the renewal is rejected', async () => {
     const browser = await loginWithExpiredToken();
-    stack.authorizationServer.forgetRefreshTokens();
+    stack.gateway.forgetRefreshTokens();
     expect((await browser.get('/api/session')).status).toBe(401);
     expect(browser.cookies.has('session')).toBe(false);
   });
 
   it('should keep the session when the login service is unavailable', async () => {
     const browser = await loginWithExpiredToken();
-    stack.authorizationServer.failure = { status: 503 };
+    stack.gateway.failure = { status: 503 };
     expect((await browser.get('/api/session')).status).toBe(503);
-    stack.authorizationServer.failure = undefined;
+    stack.gateway.failure = undefined;
     expect((await browser.get('/api/session')).status).toBe(200);
   });
 
@@ -82,10 +82,10 @@ describe('Session', () => {
     const browser = stack.browser();
     await browser.login();
     const id = browser.cookies.get('session')!;
-    const refreshToken = stack.authorizationServer.issued.at(-1);
+    const refreshToken = stack.gateway.issued.at(-1);
     const response = await browser.logout(await browser.csrfToken());
     expect(response.status).toBe(204);
-    expect(stack.authorizationServer.revoked).toContain(refreshToken);
+    expect(stack.gateway.revoked).toContain(refreshToken);
     expect(browser.cookies.size).toBe(0);
     browser.cookies.set('session', id);
     expect((await browser.get('/api/session')).status).toBe(401);
@@ -96,7 +96,7 @@ describe('Session', () => {
     await browser.login();
     const csrfToken = await browser.csrfToken();
     const id = browser.cookies.get('session')!;
-    stack.authorizationServer.failure = { status: 503 };
+    stack.gateway.failure = { status: 503 };
     expect((await browser.logout(csrfToken)).status).toBe(204);
     browser.cookies.set('session', id);
     expect((await browser.get('/api/session')).status).toBe(401);
@@ -107,21 +107,18 @@ describe('Session', () => {
     await browser.login();
     const csrfToken = await browser.csrfToken();
     await browser.logout(csrfToken);
-    const before = stack.authorizationServer.activeRefreshTokens();
+    const before = stack.gateway.activeRefreshTokens();
 
-    stack.authorizationServer.accessTokenSeconds = 1;
+    stack.gateway.accessTokenSeconds = 1;
     await browser.login();
     const token = await browser.csrfToken();
-    stack.authorizationServer.renewalDelayMillis = 500;
-    const renewals = stack.authorizationServer.renewals;
+    stack.gateway.renewalDelayMillis = 500;
+    const renewals = stack.gateway.renewals;
     const renewing = browser.get('/api/session');
-    await vi.waitUntil(
-      () => stack.authorizationServer.renewals > renewals,
-      5_000,
-    );
+    await vi.waitUntil(() => stack.gateway.renewals > renewals, 5_000);
     expect((await browser.logout(token)).status).toBe(204);
     expect((await renewing).status).toBe(401);
-    expect(stack.authorizationServer.activeRefreshTokens()).toBe(before);
+    expect(stack.gateway.activeRefreshTokens()).toBe(before);
   });
 
   it('should answer UP when Redis is available', async () => {

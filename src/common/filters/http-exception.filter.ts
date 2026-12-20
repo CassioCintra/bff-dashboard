@@ -7,7 +7,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { TooManyLoginAttemptsException } from '../exceptions/identity.exceptions.js';
+import { TooManyRequestsException } from '../exceptions/identity.exceptions.js';
 
 const BASE_TYPE_URI = 'https://problems.bff-dashboard.io/';
 
@@ -29,7 +29,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
         `Request rejected [uri=${request.path}, status=${status}]`,
       );
     }
-    if (error instanceof TooManyLoginAttemptsException) {
+    if (error instanceof TooManyRequestsException) {
       http
         .getResponse<Response>()
         .setHeader('Retry-After', error.retryAfterSeconds);

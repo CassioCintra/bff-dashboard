@@ -1,4 +1,4 @@
-import { PASSWORD } from './support/authorization-server.js';
+import { PASSWORD } from './support/gateway.js';
 import { Stack } from './support/stack.js';
 
 const MAXIMUM_FAILURES = 5;
@@ -10,7 +10,7 @@ describe('Login', () => {
     stack = await Stack.start({ TRUSTED_PROXIES: '127.0.0.1,::1' });
   });
 
-  beforeEach(() => stack.authorizationServer.reset());
+  beforeEach(() => stack.gateway.reset());
 
   afterAll(() => stack.stop());
 
@@ -44,7 +44,7 @@ describe('Login', () => {
     expect(keys.length).toBeGreaterThan(0);
     expect(stored).not.toContain(browser.cookies.get('session'));
     expect(stored).not.toContain(PASSWORD);
-    for (const token of stack.authorizationServer.issued) {
+    for (const token of stack.gateway.issued) {
       expect(seen).not.toContain(token);
       expect(stored).not.toContain(token);
     }
@@ -70,14 +70,14 @@ describe('Login', () => {
     expect(blocked.status).toBe(429);
     expect(Number(blocked.headers['retry-after'])).toBeGreaterThan(50);
     expect(Number(blocked.headers['retry-after'])).toBeLessThanOrEqual(60);
-    expect(stack.authorizationServer.logins).toBe(MAXIMUM_FAILURES);
+    expect(stack.gateway.logins).toBe(MAXIMUM_FAILURES);
     expect((await stack.browser().login()).status).toBe(200);
   });
 
   it('should not let simultaneous attempts go over the limit', async () => {
     const browser = stack.browser();
     await Promise.all(Array.from({ length: 20 }, () => browser.login('wrong')));
-    expect(stack.authorizationServer.logins).toBe(MAXIMUM_FAILURES);
+    expect(stack.gateway.logins).toBe(MAXIMUM_FAILURES);
   });
 
   it('should forget the failures when the person logs in', async () => {
@@ -92,16 +92,16 @@ describe('Login', () => {
 
   it('should not count the attempt when the login service is unavailable', async () => {
     const browser = stack.browser();
-    stack.authorizationServer.failure = { status: 503 };
+    stack.gateway.failure = { status: 503 };
     for (let attempt = 0; attempt <= MAXIMUM_FAILURES; attempt++) {
       expect((await browser.login()).status).toBe(503);
     }
-    stack.authorizationServer.failure = undefined;
+    stack.gateway.failure = undefined;
     expect((await browser.login()).status).toBe(200);
   });
 
   it('should answer 503 when the login service cannot read the user', async () => {
-    stack.authorizationServer.failure = {
+    stack.gateway.failure = {
       status: 400,
       body: { error: 'temporarily_unavailable' },
     };
@@ -109,7 +109,7 @@ describe('Login', () => {
   });
 
   it('should answer 429 when the gateway limits the address', async () => {
-    stack.authorizationServer.failure = { status: 429 };
+    stack.gateway.failure = { status: 429 };
     expect((await stack.browser().login()).status).toBe(429);
   });
 
@@ -133,7 +133,7 @@ describe('Login', () => {
       .browser()
       .post('/auth/login', { body, headers });
     expect(response.status).toBe(400);
-    expect(stack.authorizationServer.logins).toBe(0);
+    expect(stack.gateway.logins).toBe(0);
   });
 
   it('should end the previous session when the person logs in again', async () => {
@@ -149,7 +149,7 @@ describe('Login', () => {
   it('should tell the gateway who is calling when a trusted proxy informs it', async () => {
     const headers = { 'X-Forwarded-For': '203.0.113.7' };
     const response = await stack.browser().login(PASSWORD, headers);
-    const sent = stack.authorizationServer.lastHeaders;
+    const sent = stack.gateway.lastHeaders;
     expect(sent['x-forwarded-for']).toBe('203.0.113.7');
     expect(sent['x-correlator']).toBe(response.headers['x-correlator']);
   });
@@ -161,7 +161,7 @@ describe('Login without trusted proxies', () => {
     try {
       const headers = { 'X-Forwarded-For': '203.0.113.7' };
       await stack.browser().login(PASSWORD, headers);
-      const sent = stack.authorizationServer.lastHeaders;
+      const sent = stack.gateway.lastHeaders;
       expect(sent['x-forwarded-for']).toMatch(/^(127\.0\.0\.1|::1)$/);
     } finally {
       await stack.stop();

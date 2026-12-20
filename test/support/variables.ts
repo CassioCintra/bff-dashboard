@@ -1,0 +1,15 @@
+export const variables = {
+  PORT: '3000',
+  PUBLIC_URL: 'http://localhost:3000',
+  GATEWAY_URL: 'http://localhost:8090',
+  REDIS_URL: 'redis://localhost:6379',
+  TRUSTED_PROXIES: '',
+  AUTH_ISSUER_URI: 'http://ms-auth:9000',
+  AUTH_CLIENT_ID: 'bff-dashboard',
+  AUTH_CLIENT_SECRET: 'bff-secret',
+  SESSION_SECRET: Buffer.alloc(32, 7).toString('base64'),
+  SESSION_IDLE_SECONDS: '1800',
+  SESSION_LIFETIME_SECONDS: '43200',
+  LOGIN_MAXIMUM_FAILURES: '5',
+  LOGIN_BLOCK_SECONDS: '60',
+};

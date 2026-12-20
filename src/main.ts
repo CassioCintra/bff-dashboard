@@ -1,6 +1,7 @@
+import { ConfigService } from '@nestjs/config';
 import { createApp } from './app.setup.js';
-import { loadConfiguration } from './config/configuration.js';
+import type { Configuration } from './config/configuration.js';
 
-const configuration = loadConfiguration(process.env);
-const app = await createApp(configuration);
-await app.listen(configuration.port);
+const app = await createApp();
+const config = app.get<ConfigService<Configuration, true>>(ConfigService);
+await app.listen(config.get('port', { infer: true }));

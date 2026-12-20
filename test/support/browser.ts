@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request, { type Response } from 'supertest';
 import type { App } from 'supertest/types.js';
-import { PASSWORD } from './authorization-server.js';
+import { PASSWORD } from './gateway.js';
 
 interface Options {
   body?: string | object;
@@ -21,6 +21,15 @@ export class Browser {
 
   post(path: string, options?: Options): Promise<Response> {
     return this.send('post', path, options);
+  }
+
+  async change(
+    method: 'post' | 'put' | 'patch' | 'delete',
+    path: string,
+    body?: object,
+  ): Promise<Response> {
+    const headers = { 'X-CSRF-Token': await this.csrfToken() };
+    return this.send(method, path, { body, headers });
   }
 
   login(
@@ -42,7 +51,7 @@ export class Browser {
   }
 
   private async send(
-    method: 'get' | 'post',
+    method: 'get' | 'post' | 'put' | 'patch' | 'delete',
     path: string,
     { body, headers = {} }: Options = {},
   ): Promise<Response> {
