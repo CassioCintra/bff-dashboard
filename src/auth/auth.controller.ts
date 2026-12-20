@@ -5,7 +5,8 @@ import { SkipCsrf } from '../csrf/skip-csrf.decorator.js';
 import { Public } from '../session/session.decorators.js';
 import { SessionService } from '../session/session.service.js';
 import type { User } from '../session/session.types.js';
-import { AuthService } from './auth.service.js';
+import { AuthService, type RegisteredUser } from './auth.service.js';
+import { type RegisterDto, registerSchema } from './dto/register.dto.js';
 import { type LoginDto, loginSchema } from './dto/login.dto.js';
 
 @Public()
@@ -16,6 +17,14 @@ export class AuthController {
     private readonly sessions: SessionService,
     private readonly cookies: CookiesService,
   ) {}
+
+  @Post('register')
+  @SkipCsrf()
+  register(
+    @Body({ schema: registerSchema }) body: RegisterDto,
+  ): Promise<RegisteredUser> {
+    return this.auth.register(body);
+  }
 
   @Post('login')
   @SkipCsrf()
