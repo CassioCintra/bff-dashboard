@@ -109,6 +109,19 @@ Todas as variáveis são obrigatórias, e o código não tem valores padrão. O 
 | `LOGIN_MAXIMUM_FAILURES` | `5` | senhas erradas antes da espera |
 | `LOGIN_BLOCK_SECONDS` | `60` | duração da espera |
 
+### No cluster
+
+As variáveis que não são segredo ficam em `k8s/` e são publicadas junto com a imagem:
+
+| Arquivo | Conteúdo |
+|---|---|
+| `k8s/common.env` | o que vale em todos os ambientes |
+| `k8s/dev.env`, `k8s/e2e.env`, `k8s/prod.env` | o que muda em cada um |
+
+- **Variável nova:** inclua em `configuration.ts`, em `k8s/`, no `.env.example` e em `test/support/variables.ts`. Se ela faltar em algum, os testes falham antes do deploy.
+- **Só mudar um valor:** use um commit `fix` ou `feat`; os outros tipos não geram versão, e o valor não chegaria a prod.
+- **Segredos:** nunca entram em `k8s/`. `AUTH_CLIENT_SECRET` e `SESSION_SECRET` vêm dos Secrets do cluster.
+
 Trocar o `SESSION_SECRET` encerra todas as sessões.
 
 ## Desenvolvimento
