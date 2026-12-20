@@ -1,13 +1,20 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InvalidCredentialsException } from '../common/exceptions/identity.exceptions.js';
+import { GatewayService } from '../gateway/gateway.service.js';
 import {
   IdentityService,
   type Identity,
 } from '../identity/identity.service.js';
 import { SessionService } from '../session/session.service.js';
 import type { User } from '../session/session.types.js';
+import type { RegisterDto } from './dto/register.dto.js';
 import type { LoginDto } from './dto/login.dto.js';
 import { LoginAttemptsService } from './login-attempts.service.js';
+
+export interface RegisteredUser {
+  username: string;
+  email: string;
+}
 
 export interface CompletedLogin {
   sessionId: string;
@@ -19,10 +26,19 @@ export class AuthService {
   private readonly logger = new Logger(AuthService.name);
 
   constructor(
+    private readonly gateway: GatewayService,
     private readonly identity: IdentityService,
     private readonly attempts: LoginAttemptsService,
     private readonly sessions: SessionService,
   ) {}
+
+  register(body: RegisterDto): Promise<RegisteredUser> {
+    return this.gateway.request<RegisteredUser>({
+      method: 'POST',
+      path: ['auth', 'register'],
+      body,
+    });
+  }
 
   async login(
     credentials: LoginDto,

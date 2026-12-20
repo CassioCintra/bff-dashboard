@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { CookiesModule } from '../cookies/cookies.module.js';
+import { GatewayModule } from '../gateway/gateway.module.js';
 import { IdentityModule } from '../identity/identity.module.js';
 import { RedisModule } from '../redis/redis.module.js';
 import { SessionModule } from '../session/session.module.js';
@@ -8,7 +9,13 @@ import { AuthService } from './auth.service.js';
 import { LoginAttemptsService } from './login-attempts.service.js';
 
 @Module({
-  imports: [CookiesModule, IdentityModule, RedisModule, SessionModule],
+  imports: [
+    GatewayModule,
+    CookiesModule,
+    IdentityModule,
+    RedisModule,
+    SessionModule,
+  ],
   controllers: [AuthController],
   providers: [AuthService, LoginAttemptsService],
 })

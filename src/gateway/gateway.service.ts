@@ -12,7 +12,10 @@ import type { Configuration } from '../config/configuration.js';
 const TIMEOUT_MILLIS = 10_000;
 const DOT_SEGMENTS = ['.', '..'];
 
-const problem = z.object({ detail: z.string() });
+const problem = z.union([
+  z.object({ detail: z.string() }).transform(({ detail }) => detail),
+  z.object({ message: z.string() }).transform(({ message }) => message),
+]);
 
 export interface GatewayRequest {
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -92,7 +95,7 @@ export class GatewayService {
 
   private reason(text: string): string {
     try {
-      return problem.parse(JSON.parse(text)).detail;
+      return problem.parse(JSON.parse(text));
     } catch {
       return 'The service refused the request.';
     }

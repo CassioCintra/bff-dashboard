@@ -21,6 +21,7 @@ navegador ──cookie──▶ bff-dashboard ──token──▶ api-gateway �
 
 | Rota | Sessão | Resposta |
 |---|---|---|
+| `POST /auth/register` com `{ username, email, password, fullName }` em JSON | não | 201 com `{ username, email }`, ou 409 se já existirem; não abre a sessão |
 | `POST /auth/login` com `{ username, password }` em JSON | não | `{ user: { id, name, email } }` e o cookie de sessão |
 | `GET /api/session` | sim | `{ user: { id, name, email }, csrfToken }` |
 | `GET /api/sessions` | sim | sessões abertas da pessoa: `[{ id, current, browser, system, address, openedAt, lastUsedAt }]` |
@@ -59,12 +60,13 @@ As recusas dos serviços (403, 404, 409, 410) chegam ao dashboard com o mesmo st
 | 429 | muitas chamadas ou tentativas de login; `Retry-After` diz quantos segundos esperar |
 | 503 | ms-auth ou outro serviço fora do ar; as sessões abertas continuam |
 
-Toda chamada que altera algo, menos o login, precisa do cabeçalho `X-CSRF-Token` com o valor recebido em `/api/session`.
+Toda chamada que altera algo, menos o login e o cadastro, precisa do cabeçalho `X-CSRF-Token` com o valor recebido em `/api/session`.
 
 ## Segurança
 
 - **Tokens:** cifrados no Redis (AES-256-GCM). A chave do Redis é o hash do id da sessão, então ler o Redis não dá acesso a nenhuma sessão.
 - **Cookies:** `HttpOnly` e `SameSite=Strict`. Com `PUBLIC_URL` em https, também são `Secure` e usam o prefixo `__Host-`.
+- **Cadastro:** o nome de usuário tem de 3 a 50 letras minúsculas, números, `.`, `_` ou `-`, e começa com letra ou número. A senha tem pelo menos 8 caracteres e no máximo 72 bytes, o limite do BCrypt.
 - **Dispositivos:** o `id` da lista é o hash do valor do cookie, então não serve para entrar na sessão. O navegador e o sistema vêm do `User-Agent`, e ficam `null` quando não são reconhecidos.
 - **Duração:** a sessão termina com 30 min sem uso ou 12 h no total.
 - **Senhas erradas:** depois de 5 seguidas para o mesmo usuário, novas tentativas esperam 1 minuto.
@@ -76,7 +78,7 @@ Módulos por funcionalidade, no padrão do NestJS:
 
 ```
 src/
-├── auth/       # login, logout e limite de senhas erradas
+├── auth/       # cadastro, login, logout e limite de senhas erradas
 ├── session/    # sessão no Redis, renovação dos tokens e guard
 ├── identity/   # chamadas ao ms-auth, pelo gateway
 ├── gateway/    # chamadas aos outros serviços e token do workspace
