@@ -23,6 +23,9 @@ navegador ──cookie──▶ bff-dashboard ──token──▶ api-gateway �
 |---|---|---|
 | `POST /auth/login` com `{ username, password }` em JSON | não | `{ user: { id, name, email } }` e o cookie de sessão |
 | `GET /api/session` | sim | `{ user: { id, name, email }, csrfToken }` |
+| `GET /api/sessions` | sim | sessões abertas da pessoa: `[{ id, current, browser, system, address, openedAt, lastUsedAt }]` |
+| `DELETE /api/sessions/{id}` | sim | encerra uma sessão; 204, ou 404 se não for da pessoa |
+| `DELETE /api/sessions/others` | sim | encerra todas, menos a atual; 204 |
 | `POST /auth/logout` | não | 204 |
 | `GET /health` | não | `{ status: "UP" }`, ou 503 sem o Redis |
 
@@ -62,6 +65,7 @@ Toda chamada que altera algo, menos o login, precisa do cabeçalho `X-CSRF-Token
 
 - **Tokens:** cifrados no Redis (AES-256-GCM). A chave do Redis é o hash do id da sessão, então ler o Redis não dá acesso a nenhuma sessão.
 - **Cookies:** `HttpOnly` e `SameSite=Strict`. Com `PUBLIC_URL` em https, também são `Secure` e usam o prefixo `__Host-`.
+- **Dispositivos:** o `id` da lista é o hash do valor do cookie, então não serve para entrar na sessão. O navegador e o sistema vêm do `User-Agent`, e ficam `null` quando não são reconhecidos.
 - **Duração:** a sessão termina com 30 min sem uso ou 12 h no total.
 - **Senhas erradas:** depois de 5 seguidas para o mesmo usuário, novas tentativas esperam 1 minuto.
 - **Endereço da pessoa:** vai ao gateway em `X-Forwarded-For`, para o limite por IP. O BFF só aceita esse cabeçalho dos proxies em `TRUSTED_PROXIES`; sem nenhum, usa o endereço da conexão.
@@ -104,6 +108,19 @@ Todas as variáveis são obrigatórias, e o código não tem valores padrão. O 
 | `SESSION_LIFETIME_SECONDS` | `43200` | duração máxima da sessão |
 | `LOGIN_MAXIMUM_FAILURES` | `5` | senhas erradas antes da espera |
 | `LOGIN_BLOCK_SECONDS` | `60` | duração da espera |
+
+### No cluster
+
+As variáveis que não são segredo ficam em `k8s/` e são publicadas junto com a imagem:
+
+| Arquivo | Conteúdo |
+|---|---|
+| `k8s/common.env` | o que vale em todos os ambientes |
+| `k8s/dev.env`, `k8s/e2e.env`, `k8s/prod.env` | o que muda em cada um |
+
+- **Variável nova:** inclua em `configuration.ts`, em `k8s/`, no `.env.example` e em `test/support/variables.ts`. Se ela faltar em algum, os testes falham antes do deploy.
+- **Só mudar um valor:** use um commit `fix` ou `feat`; os outros tipos não geram versão, e o valor não chegaria a prod.
+- **Segredos:** nunca entram em `k8s/`. `AUTH_CLIENT_SECRET` e `SESSION_SECRET` vêm dos Secrets do cluster.
 
 Trocar o `SESSION_SECRET` encerra todas as sessões.
 

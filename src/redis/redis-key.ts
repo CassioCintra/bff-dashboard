@@ -6,7 +6,10 @@ export function newId(): string {
   return randomBytes(ID_BYTES).toString('base64url');
 }
 
+export function digest(id: string): string {
+  return createHash('sha256').update(id).digest('base64url');
+}
+
 export function redisKey(kind: string, id: string): string {
-  const digest = createHash('sha256').update(id).digest('base64url');
-  return `bff:${kind}:${digest}`;
+  return `bff:${kind}:${digest(id)}`;
 }
