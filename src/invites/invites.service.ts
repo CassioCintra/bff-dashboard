@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { GatewayService } from '../gateway/gateway.service.js';
 import { WorkspaceGatewayService } from '../gateway/workspace-gateway.service.js';
 import type { Session } from '../session/session.types.js';
@@ -7,6 +7,8 @@ import type { Invite, ReceivedInvite } from './invites.types.js';
 
 @Injectable()
 export class InvitesService {
+  private readonly logger = new Logger(InvitesService.name);
+
   constructor(
     private readonly workspaceGateway: WorkspaceGatewayService,
     private readonly gateway: GatewayService,
@@ -24,6 +26,9 @@ export class InvitesService {
     workspaceId: string,
     body: CreateInviteDto,
   ): Promise<Invite> {
+    this.logger.log(
+      `Creating invite [workspaceId=${workspaceId}, role=${body.role}, userId=${session.user.id}]`,
+    );
     return this.workspaceGateway.request<Invite>(session, workspaceId, {
       method: 'POST',
       path: ['workspaces', workspaceId, 'invites'],
@@ -36,6 +41,9 @@ export class InvitesService {
     workspaceId: string,
     inviteId: string,
   ): Promise<Invite> {
+    this.logger.log(
+      `Resending invite [workspaceId=${workspaceId}, inviteId=${inviteId}, userId=${session.user.id}]`,
+    );
     return this.workspaceGateway.request<Invite>(session, workspaceId, {
       method: 'POST',
       path: ['workspaces', workspaceId, 'invites', inviteId, 'resend'],
@@ -47,6 +55,9 @@ export class InvitesService {
     workspaceId: string,
     inviteId: string,
   ): Promise<void> {
+    this.logger.log(
+      `Revoking invite [workspaceId=${workspaceId}, inviteId=${inviteId}, userId=${session.user.id}]`,
+    );
     return this.workspaceGateway.request(session, workspaceId, {
       method: 'DELETE',
       path: ['workspaces', workspaceId, 'invites', inviteId],
@@ -61,6 +72,7 @@ export class InvitesService {
   }
 
   accept(session: Session, token: string): Promise<void> {
+    this.logger.log(`Accepting invite [userId=${session.user.id}]`);
     return this.gateway.request(
       { method: 'POST', path: ['invites', 'accept'], body: { token } },
       session.tokens.accessToken,

@@ -115,6 +115,7 @@ export class IdentityService {
   }
 
   async revoke(tokens: Tokens): Promise<void> {
+    this.logger.log('Revoking refresh token');
     await oidc.tokenRevocation(this.configuration, tokens.refreshToken, {
       token_type_hint: 'refresh_token',
     });
@@ -126,6 +127,7 @@ export class IdentityService {
     rejections: Record<string, Error>,
     send: () => Promise<TokenResponse>,
   ): Promise<TokenResponse> {
+    this.logger.log(`Requesting tokens [grantType=${grantType}]`);
     try {
       const response = await send();
       this.logger.log(`Tokens received [grantType=${grantType}]`);

@@ -1,6 +1,8 @@
 import type { LoggerService } from '@nestjs/common';
 import { requestContext } from '../context/request-context.js';
 
+const CONTROL_CHARACTERS = /\p{Cc}+/gu;
+
 export class AppLogger implements LoggerService {
   log(message: unknown, context?: string): void {
     this.write('INFO', message, context);
@@ -22,7 +24,11 @@ export class AppLogger implements LoggerService {
   private write(level: string, message: unknown, context = 'Application') {
     const time = new Date().toISOString().slice(0, 19).replace('T', ' ');
     process.stdout.write(
-      `${time} [${requestContext.current()?.correlator ?? ''}] ${level.padEnd(5)} ${context} - ${String(message)}\n`,
+      `${time} [${requestContext.current()?.correlator ?? ''}] ${level.padEnd(5)} ${context} - ${singleLine(message)}\n`,
     );
   }
+}
+
+function singleLine(message: unknown): string {
+  return String(message).replace(CONTROL_CHARACTERS, ' ');
 }
