@@ -1,0 +1,17 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+
+export const CORRELATOR_HEADER = 'X-Correlator';
+export const FORWARDED_CLIENT_HEADER = 'X-Forwarded-For';
+
+export interface RequestContext {
+  correlator: string;
+  clientAddress: string;
+}
+
+const storage = new AsyncLocalStorage<RequestContext>();
+
+export const requestContext = {
+  run: <T>(context: RequestContext, action: () => T): T =>
+    storage.run(context, action),
+  current: (): RequestContext | undefined => storage.getStore(),
+};
