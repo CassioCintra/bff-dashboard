@@ -6,4 +6,5 @@ export interface Member {
   name: string;
   role: WorkspaceRole;
   joinedAt: string;
+  lastAccessedAt: string | null;
 }

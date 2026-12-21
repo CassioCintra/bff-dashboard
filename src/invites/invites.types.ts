@@ -9,6 +9,7 @@ export interface Invite {
   status: InviteStatus;
   expiresAt: string;
   createdAt: string;
+  invitedBy: string | null;
 }
 
 export interface ReceivedInvite {
