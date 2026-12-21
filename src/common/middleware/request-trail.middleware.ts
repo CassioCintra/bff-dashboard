@@ -5,8 +5,9 @@ import {
   CORRELATOR_HEADER,
   requestContext,
 } from '../context/request-context.js';
+import { MONITORING_PATHS, routeOf } from '../../metrics/request-metrics.js';
+import { endRequestSpan, startRequestSpan } from '../../tracing/tracing.js';
 
-const HEALTH_CHECK_PATH = '/health';
 const ACCEPTED_CORRELATOR = /^[\w-]{1,64}$/;
 
 const logger = new Logger('RequestTrail');
@@ -23,17 +24,22 @@ export function requestTrail(
     : randomUUID();
   response.setHeader(CORRELATOR_HEADER, correlator);
   const clientAddress = (request.ip ?? '').replace('::ffff:', '');
-  const context = { correlator, clientAddress };
+  const monitoring = MONITORING_PATHS.has(path);
+  const traced = monitoring
+    ? undefined
+    : startRequestSpan(method, request.headers);
+  const context = { correlator, clientAddress, trace: traced };
   requestContext.run(context, () => {
-    if (path !== HEALTH_CHECK_PATH) {
+    if (traced) {
       const start = Date.now();
       logger.log(`→ ${method} ${path}`);
       response.on('close', () =>
-        requestContext.run(context, () =>
+        requestContext.run(context, () => {
           logger.log(
             `← ${method} ${path} [Status:${response.statusCode} | ${Date.now() - start}ms]`,
-          ),
-        ),
+          );
+          endRequestSpan(traced, method, routeOf(request), response.statusCode);
+        }),
       );
     }
     next();

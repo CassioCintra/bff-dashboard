@@ -18,6 +18,8 @@ import { CookiesModule } from './cookies/cookies.module.js';
 import { CsrfGuard } from './csrf/csrf.guard.js';
 import { CsrfModule } from './csrf/csrf.module.js';
 import { HealthModule } from './health/health.module.js';
+import { MetricsModule } from './metrics/metrics.module.js';
+import { TracingModule } from './tracing/tracing.module.js';
 import { SessionGuard } from './session/session.guard.js';
 import { SessionModule } from './session/session.module.js';
 
@@ -38,6 +40,8 @@ import { SessionModule } from './session/session.module.js';
     CookiesModule,
     CsrfModule,
     HealthModule,
+    MetricsModule,
+    TracingModule,
     SessionModule,
   ],
   providers: [

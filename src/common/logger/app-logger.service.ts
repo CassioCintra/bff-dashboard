@@ -1,5 +1,6 @@
 import type { LoggerService } from '@nestjs/common';
 import { requestContext } from '../context/request-context.js';
+import { traceIdOf } from '../../tracing/tracing.js';
 
 const CONTROL_CHARACTERS = /\p{Cc}+/gu;
 
@@ -23,8 +24,9 @@ export class AppLogger implements LoggerService {
 
   private write(level: string, message: unknown, context = 'Application') {
     const time = new Date().toISOString().slice(0, 19).replace('T', ' ');
+    const current = requestContext.current();
     process.stdout.write(
-      `${time} [${requestContext.current()?.correlator ?? ''}] ${level.padEnd(5)} ${context} - ${singleLine(message)}\n`,
+      `${time} [${current?.correlator ?? ''}] [${traceIdOf(current?.trace)}] ${level.padEnd(5)} ${context} - ${singleLine(message)}\n`,
     );
   }
 }
