@@ -3,7 +3,11 @@ import { GatewayService } from '../gateway/gateway.service.js';
 import { WorkspaceGatewayService } from '../gateway/workspace-gateway.service.js';
 import type { Session } from '../session/session.types.js';
 import type { CreateInviteDto } from './dto/create-invite.dto.js';
-import type { Invite, ReceivedInvite } from './invites.types.js';
+import type {
+  AcceptedInvite,
+  Invite,
+  ReceivedInvite,
+} from './invites.types.js';
 
 @Injectable()
 export class InvitesService {
@@ -66,14 +70,15 @@ export class InvitesService {
 
   findReceived(token: string): Promise<ReceivedInvite> {
     return this.gateway.request<ReceivedInvite>({
-      method: 'GET',
-      path: ['invites', token, 'info'],
+      method: 'POST',
+      path: ['invites', 'info'],
+      body: { token },
     });
   }
 
-  accept(session: Session, token: string): Promise<void> {
+  accept(session: Session, token: string): Promise<AcceptedInvite> {
     this.logger.log(`Accepting invite [userId=${session.user.id}]`);
-    return this.gateway.request(
+    return this.gateway.request<AcceptedInvite>(
       { method: 'POST', path: ['invites', 'accept'], body: { token } },
       session.tokens.accessToken,
     );

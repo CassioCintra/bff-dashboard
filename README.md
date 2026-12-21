@@ -47,8 +47,8 @@ Para quem recebeu um convite:
 
 | Rota | Sessão | Uso |
 |---|---|---|
-| `GET /api/invites/{token}` | não | ver o convite |
-| `POST /api/invites/{token}/accept` | sim | aceitar |
+| `POST /api/invites/info` | não | ver o convite (`{"token": "..."}` no corpo) |
+| `POST /api/invites/accept` | sim | aceitar (`{"token": "..."}` no corpo); responde `{"workspaceId": "..."}` |
 
 As recusas dos serviços (403, 404, 409, 410) chegam ao dashboard com o mesmo status e motivo.
 
@@ -121,7 +121,7 @@ As variáveis que não são segredo ficam em `k8s/` e são publicadas junto com 
 | `k8s/dev.env`, `k8s/e2e.env`, `k8s/prod.env` | o que muda em cada um |
 
 - **Variável nova:** inclua em `configuration.ts`, em `k8s/`, no `.env.example` e em `test/support/variables.ts`. Se ela faltar em algum, os testes falham antes do deploy.
-- **Só mudar um valor:** use um commit `fix` ou `feat`; os outros tipos não geram versão, e o valor não chegaria a prod.
+- **Só mudar um valor:** Para mudar só um valor, faça o merge na `main` com um commit `chore` (não gera versão) e rode o job `deploy` do Jenkins com o serviço e a versão em branco. Todo deploy, automático ou manual, usa as variáveis da `main` daquele momento.
 - **Segredos:** nunca entram em `k8s/`. `AUTH_CLIENT_SECRET` e `SESSION_SECRET` vêm dos Secrets do cluster.
 
 Trocar o `SESSION_SECRET` encerra todas as sessões.

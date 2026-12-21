@@ -1,32 +1,34 @@
-import {
-  Controller,
-  Get,
-  HttpCode,
-  Param,
-  ParseUUIDPipe,
-  Post,
-} from '@nestjs/common';
+import { Body, Controller, HttpCode, Post } from '@nestjs/common';
+import { SkipCsrf } from '../csrf/skip-csrf.decorator.js';
 import { CurrentSession, Public } from '../session/session.decorators.js';
 import type { Session } from '../session/session.types.js';
 import { InvitesService } from './invites.service.js';
-import type { ReceivedInvite } from './invites.types.js';
+import type { AcceptedInvite, ReceivedInvite } from './invites.types.js';
+import {
+  type InviteTokenDto,
+  inviteTokenSchema,
+} from './dto/invite-token.dto.js';
 
-@Controller('api/invites/:token')
+@Controller('api/invites')
 export class ReceivedInvitesController {
   constructor(private readonly invites: InvitesService) {}
 
-  @Get()
+  @Post('info')
+  @HttpCode(200)
   @Public()
-  find(@Param('token', ParseUUIDPipe) token: string): Promise<ReceivedInvite> {
-    return this.invites.findReceived(token);
+  @SkipCsrf()
+  find(
+    @Body({ schema: inviteTokenSchema }) body: InviteTokenDto,
+  ): Promise<ReceivedInvite> {
+    return this.invites.findReceived(body.token);
   }
 
   @Post('accept')
-  @HttpCode(204)
+  @HttpCode(200)
   accept(
     @CurrentSession() session: Session,
-    @Param('token', ParseUUIDPipe) token: string,
-  ): Promise<void> {
-    return this.invites.accept(session, token);
+    @Body({ schema: inviteTokenSchema }) body: InviteTokenDto,
+  ): Promise<AcceptedInvite> {
+    return this.invites.accept(session, body.token);
   }
 }

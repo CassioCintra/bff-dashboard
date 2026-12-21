@@ -343,19 +343,57 @@ describe('Workspace', () => {
 
   describe('received invite', () => {
     it('should show the invite to somebody without a session', async () => {
-      const info = { workspaceName: 'Acme', status: 'PENDING' };
-      stack.gateway.willAnswer(`GET /invites/${RESOURCE}/info`, 200, info);
-      const response = await stack.browser().get(`/api/invites/${RESOURCE}`);
+      const info = {
+        workspaceName: 'Acme',
+        status: 'PENDING',
+        invitedBy: 'Ana Lima',
+      };
+      stack.gateway.willAnswer('POST /invites/info', 200, info);
+      const response = await stack
+        .browser()
+        .post('/api/invites/info', { body: { token: RESOURCE } });
+      expect(response.status).toBe(200);
       expect(response.body).toEqual(info);
-      expect(stack.gateway.calls[0]!.token).toBeUndefined();
+      expect(stack.gateway.calls).toMatchObject([
+        { token: undefined, body: { token: RESOURCE } },
+      ]);
+    });
+
+    it('should refuse to look up an invite without a valid token', async () => {
+      const browser = stack.browser();
+      for (const body of [{}, { token: 'abc' }, { token: RESOURCE, x: 1 }]) {
+        const response = await browser.post('/api/invites/info', { body });
+        expect(response.status).toBe(400);
+      }
+      expect(stack.gateway.calls).toEqual([]);
+    });
+
+    it('should not show the invite to another site', async () => {
+      const response = await stack.browser().post('/api/invites/info', {
+        body: { token: RESOURCE },
+        headers: { Origin: 'https://evil.example' },
+      });
+      expect(response.status).toBe(403);
+      expect(stack.gateway.calls).toEqual([]);
+    });
+
+    it('should no longer take the token in the path', async () => {
+      const response = await stack.browser().get(`/api/invites/${RESOURCE}`);
+      expect(response.status).toBe(404);
+      expect(stack.gateway.calls).toEqual([]);
     });
 
     it('should accept the invite with the login token', async () => {
-      stack.gateway.willAnswer('POST /invites/accept', 204);
+      stack.gateway.willAnswer('POST /invites/accept', 200, {
+        workspaceId: WORKSPACE,
+      });
       const identity = stack.gateway.issued.at(-2);
-      const path = `/api/invites/${RESOURCE}/accept`;
-      expect((await stack.browser().post(path)).status).toBe(403);
-      expect((await browser.change('post', path)).status).toBe(204);
+      const path = '/api/invites/accept';
+      const body = { token: RESOURCE };
+      expect((await stack.browser().post(path, { body })).status).toBe(403);
+      const response = await browser.change('post', path, body);
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ workspaceId: WORKSPACE });
       expect(stack.gateway.calls).toMatchObject([
         { token: identity, body: { token: RESOURCE } },
       ]);
