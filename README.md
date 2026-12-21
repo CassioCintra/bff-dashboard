@@ -47,8 +47,8 @@ Para quem recebeu um convite:
 
 | Rota | Sessão | Uso |
 |---|---|---|
-| `GET /api/invites/{token}` | não | ver o convite |
-| `POST /api/invites/{token}/accept` | sim | aceitar |
+| `POST /api/invites/info` | não | ver o convite (`{"token": "..."}` no corpo) |
+| `POST /api/invites/accept` | sim | aceitar (`{"token": "..."}` no corpo); responde `{"workspaceId": "..."}` |
 
 As recusas dos serviços (403, 404, 409, 410) chegam ao dashboard com o mesmo status e motivo.
 

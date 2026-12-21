@@ -12,10 +12,15 @@ export interface Invite {
   invitedBy: string | null;
 }
 
+export interface AcceptedInvite {
+  workspaceId: string;
+}
+
 export interface ReceivedInvite {
   email: string;
   workspaceName: string;
   role: WorkspaceRole;
   expiresAt: string;
   status: InviteStatus;
+  invitedBy: string | null;
 }
