@@ -28,6 +28,7 @@ const schema = z
     LOGIN_MAXIMUM_FAILURES: z.coerce.number().int().positive(),
     LOGIN_BLOCK_SECONDS: z.coerce.number().int().positive(),
     TRUSTED_PROXIES: z.string().transform(splitList),
+    TRACING_ENDPOINT: z.union([z.literal(''), z.url()]),
   })
   .transform((values) => ({
     port: values.PORT,
@@ -41,6 +42,7 @@ const schema = z
       clientSecret: values.AUTH_CLIENT_SECRET,
     },
     trustedProxies: values.TRUSTED_PROXIES,
+    tracingEndpoint: values.TRACING_ENDPOINT,
     login: {
       maximumFailures: values.LOGIN_MAXIMUM_FAILURES,
       blockMillis: values.LOGIN_BLOCK_SECONDS * 1000,
