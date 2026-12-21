@@ -3,6 +3,7 @@ export interface AuditEvent {
   source: string;
   action: string;
   actorId: string;
+  actorName: string | null;
   resourceId: string;
   payload: Record<string, unknown>;
   occurredAt: string;
