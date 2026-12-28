@@ -118,7 +118,7 @@ As variáveis que não são segredo ficam em `k8s/` e são publicadas junto com 
 | Arquivo | Conteúdo |
 |---|---|
 | `k8s/common.env` | o que vale em todos os ambientes |
-| `k8s/dev.env`, `k8s/e2e.env`, `k8s/prod.env` | o que muda em cada um |
+| `k8s/e2e.env`, `k8s/prod.env` | o que muda em cada um |
 
 - **Variável nova:** inclua em `configuration.ts`, em `k8s/`, no `.env.example` e em `test/support/variables.ts`. Se ela faltar em algum, os testes falham antes do deploy.
 - **Só mudar um valor:** Para mudar só um valor, faça o merge na `main` com um commit `chore` (não gera versão) e rode o job `deploy` do Jenkins com o serviço e a versão em branco. Todo deploy, automático ou manual, usa as variáveis da `main` daquele momento.

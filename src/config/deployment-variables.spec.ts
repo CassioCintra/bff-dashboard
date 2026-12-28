@@ -9,7 +9,7 @@ function namesIn(file: string): string[] {
 }
 
 describe('deployment variables', () => {
-  it.each(['dev', 'e2e', 'prod'])(
+  it.each(['e2e', 'prod'])(
     'should define each variable once, without the secrets, in %s',
     (environment) => {
       const defined = [
