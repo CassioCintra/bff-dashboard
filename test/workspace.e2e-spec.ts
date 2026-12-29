@@ -123,7 +123,7 @@ describe('Workspace', () => {
     it.each([
       '/api/workspaces/acme/members',
       `${API}/audit-events/last`,
-      `${API}/audit-events?size=500`,
+      `${API}/audit-events?size=501`,
       `${API}/audit-events?from=yesterday`,
       `${API}/audit-events?source=OTHER`,
     ])('should refuse the invalid address %s', async (path) => {
